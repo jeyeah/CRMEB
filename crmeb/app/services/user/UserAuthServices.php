@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -39,20 +39,22 @@ class UserAuthServices extends BaseServices
      * 获取授权信息
      * @param $token
      * @return array
-     * @throws \Psr\SimpleCache\InvalidArgumentException\
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
      */
     public function parseToken($token): array
     {
         $md5Token = is_null($token) ? '' : md5($token);
 
         if ($token === 'undefined') {
-            throw new AuthException('请登录', 410000);
+            throw new AuthException(110002);
         }
-        if (!$token || !$tokenData = CacheService::getTokenBucket($md5Token))
-            throw new AuthException('请登录', 410000);
+        if (!$token || !$tokenData = CacheService::get($md5Token, '', NULL, 'api'))
+            throw new AuthException(110002);
 
         if (!is_array($tokenData) || empty($tokenData) || !isset($tokenData['uid'])) {
-            throw new AuthException('请登录', 410000);
+            throw new AuthException(110002);
         }
 
         /** @var JwtAuth $jwtAuth */
@@ -64,15 +66,15 @@ class UserAuthServices extends BaseServices
         try {
             $jwtAuth->verifyToken();
         } catch (\Throwable $e) {
-            if (!request()->isCli()) CacheService::clearToken($md5Token);
-            throw new AuthException('登录已过期,请重新登录', 410001);
+            if (!request()->isCli()) CacheService::delete($md5Token);
+            throw new AuthException(110003);
         }
 
-        $user = $this->dao->get($id);
+        $user = $this->dao->get(['uid' => $id, 'is_del' => 0]);
 
         if (!$user || $user->uid != $tokenData['uid']) {
-            if (!request()->isCli()) CacheService::clearToken($md5Token);
-            throw new AuthException('登录状态有误,请重新登录', 410002);
+            if (!request()->isCli()) CacheService::delete($md5Token);
+            throw new AuthException(110004);
         }
         $tokenData['type'] = $type;
         return compact('user', 'tokenData');

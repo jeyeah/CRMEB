@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -95,7 +95,6 @@ class StoreCategoryServices extends BaseServices
         $where = [];
         if ($show !== '') $where['is_show'] = $show;
         if (!$type) $where['pid'] = 0;
-//        return get_tree_children($this->dao->getTierList($where, ['id as value', 'cate_name as label', 'pid']), 'children', 'value');
         $data = get_tree_children($this->dao->getTierList($where, ['id as value', 'cate_name as label', 'pid']), 'children', 'value');
         foreach ($data as &$item) {
             if (!isset($item['children'])) {
@@ -115,9 +114,10 @@ class StoreCategoryServices extends BaseServices
         $res = $this->dao->update($id, ['is_show' => $is_show]);
         $res = $res && $this->dao->update($id, ['is_show' => $is_show], 'pid');
         if (!$res) {
-            throw new AdminException('设置失败');
+            throw new AdminException(100005);
         } else {
-            CacheService::delete('CATEGORY');
+            $this->cacheDriver()->clear();
+            $this->cacheDriver()->set('category_version', uniqid());
         }
     }
 
@@ -156,7 +156,7 @@ class StoreCategoryServices extends BaseServices
         } else {
             $f[] = Form::select('pid', '上级分类', (int)($info['pid'] ?? ''))->setOptions($this->menus())->filterable(1);
         }
-        $f[] = Form::input('cate_name', '分类名称', $info['cate_name'] ?? '')->maxlength(30)->required();
+        $f[] = Form::input('cate_name', '分类名称', $info['cate_name'] ?? '')->maxlength(8)->required();
         $f[] = Form::frameImage('pic', '分类图标(180*180)', Url::buildUrl('admin/widget.images/index', array('fodder' => 'pic')), $info['pic'] ?? '')->icon('ios-add')->width('950px')->height('505px')->modal(['footer-hide' => true]);
         $f[] = Form::frameImage('big_pic', '分类大图(468*340)', Url::buildUrl('admin/widget.images/index', array('fodder' => 'big_pic')), $info['big_pic'] ?? '')->icon('ios-add')->width('950px')->height('505px')->modal(['footer-hide' => true]);
         $f[] = Form::number('sort', '排序', (int)($info['sort'] ?? 0))->min(0)->precision(0);
@@ -187,13 +187,27 @@ class StoreCategoryServices extends BaseServices
      */
     public function createData($data)
     {
-        if ($this->dao->getOne(['cate_name' => $data['cate_name'], 'pid' => $data['pid']])) {
-            throw new AdminException('该分类已经存在');
+        if (!$data['cate_name']) {
+            throw new AdminException(400100);
         }
+
+        if ($this->dao->getOne(['cate_name' => $data['cate_name'], 'pid' => $data['pid']])) {
+            throw new AdminException(400101);
+        }
+
+        $parent = $this->dao->getOne(['id' => $data['pid']]);
+        if ($data['pid'] && (!$parent || $parent['pid'] > 0)) {
+            throw new AdminException(400740);
+        }
+
         $data['add_time'] = time();
         $res = $this->dao->save($data);
-        if (!$res) throw new AdminException('添加失败');
-        CacheService::delete('CATEGORY');
+        if (!$res) throw new AdminException(100006);
+
+        $this->cacheDriver()->clear();
+        $this->cacheDriver()->set('category_version', uniqid());
+
+        return (int)$res->id;
     }
 
     /**
@@ -203,18 +217,29 @@ class StoreCategoryServices extends BaseServices
      */
     public function editData($id, $data)
     {
+        if (!$data['cate_name']) {
+            throw new AdminException(400100);
+        }
+
+        $parent = $this->dao->getOne(['id' => $data['pid']]);
+        if ($parent && $parent['pid'] > 0) {
+            throw new AdminException(400740);
+        }
+
         $cate = $this->dao->getOne(['cate_name' => $data['cate_name'], 'pid' => $data['pid']]);
         if ($cate && $cate['id'] != $id) {
-            throw new AdminException('该分类已存在');
+            throw new AdminException(400101);
         }
         $this->transaction(function () use ($id, $data) {
             $res = $this->dao->update($id, $data);
             /** @var StoreProductCateServices $productCate */
             $productCate = app()->make(StoreProductCateServices::class);
             $res = $res && $productCate->update(['cate_id' => $id], ['cate_pid' => $data['pid']]);
-            if (!$res) throw new AdminException('修改失败');
+            if (!$res) throw new AdminException(100007);
         });
-        CacheService::delete('CATEGORY');
+
+        $this->cacheDriver()->clear();
+        $this->cacheDriver()->set('category_version', uniqid());
     }
 
     /**
@@ -224,11 +249,26 @@ class StoreCategoryServices extends BaseServices
     public function del(int $id)
     {
         if ($this->dao->count(['pid' => $id])) {
-            throw new AdminException('请先删除子分类!');
+            throw new AdminException(400102);
         }
         $res = $this->dao->delete($id);
-        if (!$res) throw new AdminException('删除失败');
-        CacheService::delete('CATEGORY');
+        if (!$res) throw new AdminException(100008);
+
+        $this->cacheDriver()->clear();
+        $this->cacheDriver()->set('category_version', uniqid());
+    }
+
+    /**
+     * @return mixed
+     * @author 等风来
+     * @email 136327134@qq.com
+     * @date 2023/2/8
+     */
+    public function getCategoryVersion()
+    {
+        return $this->cacheDriver()->remember('category_version', function () {
+            return uniqid();
+        });
     }
 
     /**
@@ -251,9 +291,37 @@ class StoreCategoryServices extends BaseServices
         if ($limit) {
             return $this->dao->getALlByIndex($where, 'id,cate_name,pid,pic', $limit);
         } else {
-            return CacheService::get('CATEGORY', function () {
+            return $this->cacheDriver()->remember('CATEGORY', function () {
                 return $this->dao->getCategory();
             });
         }
+    }
+
+    /**
+     * 分类详情
+     * @param int $id
+     * @return array|\think\Model|null
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
+     */
+    public function getInfo(int $id)
+    {
+        $info = $this->dao->get($id, ['id', 'cate_name', 'pid', 'pic', 'big_pic', 'sort', 'is_show']);
+        if ($info) {
+            $info = $info->toArray();
+        }
+        return $info;
+    }
+
+    /**
+     * 分类列表
+     * @return mixed
+     */
+    public function getCategoryList(array $where)
+    {
+        return $this->cacheDriver()->remember('CATEGORY_LIST', function () use ($where) {
+            return $this->dao->getALlByIndex($where, 'id, cate_name, pid, pic, big_pic, sort, is_show, add_time');
+        }, 86400);
     }
 }

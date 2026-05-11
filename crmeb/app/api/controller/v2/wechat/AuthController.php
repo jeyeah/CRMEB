@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -35,13 +35,57 @@ class AuthController
     }
 
     /**
-     * 小程序授权登录
-     * @param Request $request
+     * 静默授权
+     * @param $code
+     * @param string $spread_code
+     * @param string $spread_spid
      * @return mixed
      * @throws \Psr\SimpleCache\InvalidArgumentException
      * @throws \think\db\exception\DataNotFoundException
      * @throws \think\db\exception\ModelNotFoundException
-     * @throws \think\exception\DbException
+     */
+    public function silenceAuth($code, $spread_code = '', $spread_spid = '')
+    {
+        $token = $this->services->silenceAuth($code, $spread_code, $spread_spid);
+        if ($token && isset($token['key'])) {
+            return app('json')->success(410022, $token);
+        } else if ($token) {
+            return app('json')->success(410001, ['token' => $token['token'], 'expires_time' => $token['params']['exp'], 'new_user' => $token['new_user']]);
+        } else
+            return app('json')->fail(410019);
+    }
+
+    /**
+     * 授权获取小程序用户手机号 直接绑定
+     * @param string $code
+     * @param string $iv
+     * @param string $encryptedData
+     * @param string $spread_code
+     * @param string $spread_spid
+     * @param string $key
+     * @return mixed
+     * @throws \Psr\SimpleCache\InvalidArgumentException
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\ModelNotFoundException
+     */
+    public function authBindingPhone($code = '', $iv = '', $encryptedData = '', $spread_code = '', $spread_spid = '', $key = '')
+    {
+        if (!$code || !$iv || !$encryptedData)
+            return app('json')->fail(100100);
+        $token = $this->services->authBindingPhone($code, $iv, $encryptedData, $spread_code, $spread_spid, $key);
+        if ($token) {
+            return app('json')->success(410001, $token);
+        } else
+            return app('json')->fail(410019);
+    }
+
+    /** 以下方法该版本暂未使用 */
+    /**
+     * 小程序授权登录
+     * @param Request $request
+     * @return mixed
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\ModelNotFoundException
      */
     public function auth(Request $request)
     {
@@ -55,30 +99,12 @@ class AuthController
         $token = $this->services->newAuth($code, $spid, $spread, $iv, $encryptedData);
         if ($token) {
             if (isset($token['key']) && $token['key']) {
-                return app('json')->successful('授权成功，请绑定手机号', $token);
+                return app('json')->success(410022, $token);
             } else {
-                return app('json')->successful('登录成功！', ['token' => $token['token'], 'userInfo' => $token['userInfo'], 'expires_time' => $token['params']['exp']]);
+                return app('json')->success(410001, ['token' => $token['token'], 'userInfo' => $token['userInfo'], 'expires_time' => $token['params']['exp']]);
             }
         } else
-            return app('json')->fail('获取用户访问token失败!');
-    }
-
-    /**
-     * 静默授权
-     * @param $code
-     * @param string $spread_code
-     * @param string $spread_spid
-     * @return mixed
-     */
-    public function silenceAuth($code, $spread_code = '', $spread_spid = '')
-    {
-        $token = $this->services->silenceAuth($code, $spread_code, $spread_spid);
-        if ($token && isset($token['key'])) {
-            return app('json')->success('授权成功，请绑定手机号', $token);
-        } else if ($token) {
-            return app('json')->success('登录成功', ['token' => $token['token'], 'expires_time' => $token['params']['exp']]);
-        } else
-            return app('json')->fail('登录失败');
+            return app('json')->fail(410019);
     }
 
     /**
@@ -87,16 +113,17 @@ class AuthController
      * @param string $spread_code
      * @param string $spread_spid
      * @return mixed
+     * @throws \Psr\SimpleCache\InvalidArgumentException
      */
     public function silenceAuthNoLogin($code, $spread_code = '', $spread_spid = '')
     {
         $token = $this->services->silenceAuthNoLogin($code, $spread_code, $spread_spid);
         if ($token && isset($token['auth_login'])) {
-            return app('json')->success('授权成功');
+            return app('json')->success(410023);
         } else if ($token) {
-            return app('json')->success('登录成功', ['token' => $token['token'], 'userInfo' => $token['userInfo'], 'expires_time' => $token['params']['exp']]);
+            return app('json')->success(410001, ['token' => $token['token'], 'userInfo' => $token['userInfo'], 'expires_time' => $token['params']['exp']]);
         } else
-            return app('json')->fail('登录失败');
+            return app('json')->fail(410019);
     }
 
     /**
@@ -107,64 +134,47 @@ class AuthController
      * @param string $phone
      * @param string $captcha
      * @return mixed
-     * @throws \Psr\SimpleCache\InvalidArgumentException
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\ModelNotFoundException
      */
     public function silenceAuthBindingPhone($code = '', $spread_code = '', $spread_spid = '', $phone = '', $captcha = '')
     {
         //验证验证码
         $verifyCode = CacheService::get('code_' . $phone);
         if (!$verifyCode)
-            return app('json')->fail('请先获取验证码');
+            return app('json')->fail(410009);
         $verifyCode = substr($verifyCode, 0, 6);
         if ($verifyCode != $captcha) {
             CacheService::delete('code_' . $phone);
-            return app('json')->fail('验证码错误');
+            return app('json')->fail(410010);
         }
         CacheService::delete('code_' . $phone);
         $token = $this->services->silenceAuthBindingPhone($code, $spread_code, $spread_spid, $phone);
         if ($token) {
-            return app('json')->success('登录成功', ['token' => $token['token'], 'expires_time' => $token['params']['exp']]);
+            return app('json')->success(410001, ['token' => $token['token'], 'expires_time' => $token['params']['exp'], 'new_user' => $token['new_user']]);
         } else
-            return app('json')->fail('登录失败');
+            return app('json')->fail(410019);
     }
 
     /**
-     * 授权获取小程序用户手机号 直接绑定
-     * @param string $code
-     * @param string $iv
-     * @param string $encryptedData
-     * @param string $spread_code
-     * @param string $spread_spid
-     * @param string $key
-     * @return mixed
-     */
-    public function authBindingPhone($code = '', $iv = '', $encryptedData ='', $spread_code ='', $spread_spid = '', $key = '')
-    {
-        if (!$code || !$iv || !$encryptedData)
-            return app('json')->fail('参数有误');
-        $token = $this->services->authBindingPhone($code, $iv, $encryptedData, $spread_code, $spread_spid, $key);
-        if ($token) {
-            return app('json')->success('登录成功', $token);
-        } else
-            return app('json')->fail('登录失败');
-    }
-
-    /**
-     *  更新用户信息
+     * 更新用户信息
      * @param Request $request
      * @param $userInfo
      * @return mixed
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
      */
     public function updateInfo(Request $request, $userInfo)
     {
         if (!$userInfo) {
-            return app('json')->fail('参数有误');
+            return app('json')->fail(100100);
         }
         $uid = (int)$request->uid();
         $re = $this->services->updateUserInfo($uid, $userInfo);
         if ($re) {
-            return app('json')->success('更新成功');
+            return app('json')->success(100012);
         } else
-            return app('json')->fail('更新失败');
+            return app('json')->fail(100013);
     }
 }

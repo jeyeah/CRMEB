@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -15,8 +15,9 @@ namespace app\services\user;
 use app\services\BaseServices;
 use app\dao\user\UserBillDao;
 use app\services\order\StoreOrderServices;
+use crmeb\exceptions\AdminException;
+use crmeb\exceptions\ApiException;
 use think\Exception;
-use think\exception\ValidateException;
 use think\facade\Cache;
 use crmeb\services\CacheService;
 use think\facade\Log;
@@ -407,8 +408,11 @@ class UserBillServices extends BaseServices
      * @param array $where_time
      * @param string $field
      * @return array
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
      */
-    public function getIntegralList(int $uid = 0, $where_time = [], string $field = '*')
+    public function getIntegralList(int $uid = 0, array $where_time = [], string $field = '*')
     {
         [$page, $limit] = $this->getPageValue();
         $where = ['category' => 'integral'];
@@ -518,7 +522,7 @@ class UserBillServices extends BaseServices
         $data['status'] = 1;
         $data['add_time'] = time();
         if (!$this->dao->save($data))
-            throw new Exception('增加记录失败');
+            throw new AdminException(400655);
         return true;
     }
 
@@ -539,7 +543,7 @@ class UserBillServices extends BaseServices
         $data['status'] = 1;
         $data['add_time'] = time();
         if (!$this->dao->save($data))
-            throw new Exception('增加记录失败');
+            throw new AdminException(400655);
         return true;
     }
 
@@ -560,7 +564,7 @@ class UserBillServices extends BaseServices
         $data['status'] = 1;
         $data['add_time'] = time();
         if (!$this->dao->save($data))
-            throw new Exception('增加记录失败');
+            throw new AdminException(400655);
         return true;
     }
 
@@ -581,7 +585,7 @@ class UserBillServices extends BaseServices
         $data['status'] = 1;
         $data['add_time'] = time();
         if (!$this->dao->save($data))
-            throw new Exception('增加记录失败');
+            throw new AdminException(400655);
         return true;
     }
 
@@ -688,7 +692,7 @@ class UserBillServices extends BaseServices
         $where = [];
         $where['not_type'] = ['gain', 'system_sub', 'deduction', 'sign'];
         $where['not_category'] = ['exp', 'integral'];
-        return Cache::remember('user_type_list', function () use ($where) {
+        return $this->cacheDriver()->remember('user_type_list', function () use ($where) {
             return ['list' => $this->getBillType($where)];
         }, 600);
     }
@@ -776,7 +780,7 @@ class UserBillServices extends BaseServices
         $userExtract = app()->make(UserExtractServices::class);
         $extractSumList = $userExtract->getUsersSumList($uids);
         foreach ($list as &$item) {
-            $item['sum_number'] = $item['income'] > $item['pay'] ? bcsub($item['income'], $item['pay'], 2) : 0;
+            $item['sum_number'] = $item['income'];
             $item['nickname'] = $item['nickname'] . "|" . ($item['phone'] ? $item['phone'] . "|" : '') . $item['uid'];
             $item['extract_price'] = $extractSumList[$item['uid']] ?? 0;
             $item['time'] = $item['time'] ? date('Y-m-d H:i:s', $item['time']) : '';
@@ -790,7 +794,7 @@ class UserBillServices extends BaseServices
         $user = app()->make(UserServices::class);
         $user_info = $user->getUserInfo($uid, 'nickname,spread_uid,now_money,add_time,brokerage_price');
         if (!$user_info) {
-            throw new ValidateException('您查看的用户信息不存在!');
+            throw new AdminException(400119);
         }
         $user_info = $user_info->toArray();
         $user_info['number'] = $user_info['brokerage_price'];
@@ -811,7 +815,7 @@ class UserBillServices extends BaseServices
         $userServices = app()->make(UserServices::class);
         $user = $userServices->getUserInfo($uid);
         if (!$user) {
-            throw new ValidateException('用户不存在！');
+            throw new AdminException(400119);
         }
         $cachename = 'Share_' . $uid;
         if (CacheService::get($cachename)) {
@@ -819,7 +823,7 @@ class UserBillServices extends BaseServices
         }
         $data = ['title' => '用户分享记录', 'uid' => $uid, 'category' => 'share', 'type' => 'share', 'number' => 0, 'link_id' => 0, 'balance' => 0, 'mark' => date('Y-m-d H:i:s', time()) . ':用户分享'];
         if (!$this->dao->save($data)) {
-            throw new ValidateException('记录分享记录失败');
+            throw new AdminException(400656);
         }
         CacheService::set($cachename, 1, $cd);
         return true;
@@ -1049,7 +1053,7 @@ class UserBillServices extends BaseServices
         /** @var UserServices $userServices */
         $userServices = app()->make(UserServices::class);
         if (!$userServices->getUserInfo($uid)) {
-            throw new ValidateException('数据不存在');
+            throw new ApiException(100026);
         }
         /** @var UserExtractServices $userExtract */
         $userExtract = app()->make(UserExtractServices::class);
@@ -1080,7 +1084,7 @@ class UserBillServices extends BaseServices
         /** @var UserServices $userService */
         $userService = app()->make(UserServices::class);
         if (!$userService->getUserInfo($uid)) {
-            throw new ValidateException('数据不存在');
+            throw new ApiException(100026);
         }
         return [
             'rank' => $this->brokerageRankList($type),
@@ -1157,7 +1161,7 @@ class UserBillServices extends BaseServices
         /** @var UserServices $userService */
         $userService = app()->make(UserServices::class);
         if (!$userService->getUserInfo($uid)) {
-            throw new ValidateException('数据不存在');
+            throw new ApiException(100026);
         }
         $count = 0;
         if ($type == 3) {
@@ -1182,16 +1186,16 @@ class UserBillServices extends BaseServices
         /** @var UserServices $userService */
         $userService = app()->make(UserServices::class);
         if (!$userService->getUserInfo($uid)) {
-            throw new ValidateException('数据不存在');
+            throw new ApiException(100026);
         }
         $result = ['list' => [], 'time' => [], 'count' => 0];
         /** @var StoreOrderServices $storeOrderServices */
         $storeOrderServices = app()->make(StoreOrderServices::class);
         [$page, $limit] = $this->getPageValue();
         $time = [];
-        $where = ['paid' => 1, 'type' => 1, 'spread_or_uid' => $uid, 'pid' => 0];
+        $where = ['paid' => 1, 'type' => 6, 'spread_or_uid' => $uid, 'pid' => 0, 'refund_status' => 0];
         $list = $storeOrderServices->getlist($where, ['id,order_id,uid,add_time,spread_uid,status,spread_two_uid,one_brokerage,two_brokerage,pay_price,pid'], $page, $limit, ['split']);
-        $result['count'] = $storeOrderServices->count($where + ['pid' => 0]);
+        $result['count'] = $storeOrderServices->count($where);
         $time_data = [];
         if ($list) {
             $uids = array_unique(array_column($list, 'uid'));
@@ -1239,5 +1243,61 @@ class UserBillServices extends BaseServices
             case "group" :
                 return $this->dao->getGroupField($where, $rechargeSumField, $group);
         }
+    }
+
+    /**
+     * 事业部/代理商订单
+     * @param $uid
+     * @return array
+     */
+    public function divisionOrder($uid)
+    {
+        /** @var UserServices $userService */
+        $userService = app()->make(UserServices::class);
+        /** @var StoreOrderServices $storeOrderServices */
+        $storeOrderServices = app()->make(StoreOrderServices::class);
+        $userInfo = $userService->getUserInfo($uid);
+        if (!$userInfo) {
+            throw new ApiException(100026);
+        }
+        $division_type = $userInfo['division_type'];
+        [$page, $limit] = $this->getPageValue();
+        $where = ['paid' => 1, 'type' => 1, 'pid' => 0];
+        if ($division_type == 1) {
+            $where = $where + ['division_id' => $uid];
+        } elseif ($division_type == 2) {
+            $where = $where + ['agent_id' => $uid];
+        }
+
+        $list = $storeOrderServices->getlist($where, ['id,order_id,uid,add_time,spread_uid,division_id,agent_id,status,spread_two_uid,one_brokerage,two_brokerage,agent_brokerage,division_brokerage,pay_price,pid'], $page, $limit, ['split']);
+        $result['count'] = $storeOrderServices->count($where);
+        $time_data = [];
+        if ($list) {
+            $uids = array_unique(array_column($list, 'uid'));
+            $userInfos = $userService->getColumn([['uid', 'in', $uids]], 'uid,avatar,nickname', 'uid');
+            foreach ($list as &$item) {
+                $item['avatar'] = $userInfos[$item['uid']]['avatar'] ?? '';
+                $item['nickname'] = $userInfos[$item['uid']]['nickname'] ?? '';
+                $item['time'] = $item['add_time'] ? date('Y-m-d H:i', $item['add_time']) : '';
+                $item['time_key'] = $item['add_time'] ? date('Y-m', $item['add_time']) : '';
+                $item['type'] = in_array($item['status'], [2, 3]) ? 'brokerage' : 'number';
+                if ($division_type == 1) {
+                    $item['number'] = $item['division_brokerage'];
+                } elseif ($division_type == 2) {
+                    $item['number'] = $item['agent_brokerage'];
+                }
+            }
+            $times = array_unique(array_column($list, 'time_key'));
+            $time_data = [];
+            $i = 0;
+            foreach ($times as $time) {
+                $time_data[$i]['time'] = $time;
+                $time_data[$i]['count'] = $storeOrderServices->getMonthCount($where + ['pid' => 0], $time);
+                $i++;
+            }
+        }
+        $result['list'] = $list;
+        $result['time'] = $time_data;
+        return $result;
     }
 }

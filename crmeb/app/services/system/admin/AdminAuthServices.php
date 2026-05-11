@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -17,7 +17,6 @@ use app\services\BaseServices;
 use app\services\other\CacheServices;
 use crmeb\exceptions\AuthException;
 use crmeb\services\CacheService;
-use crmeb\utils\ApiErrorCode;
 use crmeb\utils\JwtAuth;
 use Firebase\JWT\ExpiredException;
 
@@ -41,61 +40,54 @@ class AdminAuthServices extends BaseServices
     /**
      * 获取Admin授权信息
      * @param string $token
+     * @param int $code
      * @return array
-     * @throws \Psr\SimpleCache\InvalidArgumentException
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
      */
-    public function parseToken(string $token): array
+    public function parseToken(string $token, int $code = 110003): array
     {
         /** @var CacheService $cacheService */
         $cacheService = app()->make(CacheService::class);
 
         if (!$token || $token === 'undefined') {
-            throw new AuthException(ApiErrorCode::ERR_LOGIN);
+            throw new AuthException($code);
         }
         /** @var JwtAuth $jwtAuth */
         $jwtAuth = app()->make(JwtAuth::class);
         //设置解析token
-        [$id, $type] = $jwtAuth->parseToken($token);
+        [$id, $type, $pwd] = $jwtAuth->parseToken($token);
 
         //检测token是否过期
         $md5Token = md5($token);
-        if (!$cacheService->hasToken($md5Token) || !($cacheToken = $cacheService->getTokenBucket($md5Token))) {
+        if (!$cacheService->has($md5Token) || !$cacheService->get($md5Token, '', NULL, 'admin')) {
             $this->authFailAfter($id, $type);
-            throw new AuthException(ApiErrorCode::ERR_LOGIN);
+            throw new AuthException($code);
         }
-        //是否超出有效次数
-        if (isset($cacheToken['invalidNum']) && $cacheToken['invalidNum'] >= 3) {
-            if (!request()->isCli()) {
-                $cacheService->clearToken($md5Token);
-            }
-            $this->authFailAfter($id, $type);
-            throw new AuthException(ApiErrorCode::ERR_LOGIN_INVALID);
-        }
-
 
         //验证token
         try {
             $jwtAuth->verifyToken();
-            $cacheService->setTokenBucket($md5Token, $cacheToken, $cacheToken['exp']);
-        } catch (ExpiredException $e) {
-            $cacheToken['invalidNum'] = isset($cacheToken['invalidNum']) ? $cacheToken['invalidNum']++ : 1;
-            $cacheService->setTokenBucket($md5Token, $cacheToken, $cacheToken['exp']);
         } catch (\Throwable $e) {
             if (!request()->isCli()) {
-                $cacheService->clearToken($md5Token);
+                $cacheService->delete($md5Token);
             }
             $this->authFailAfter($id, $type);
-            throw new AuthException(ApiErrorCode::ERR_LOGIN_INVALID);
+            throw new AuthException($code);
         }
 
         //获取管理员信息
         $adminInfo = $this->dao->get($id);
         if (!$adminInfo || !$adminInfo->id) {
             if (!request()->isCli()) {
-                $cacheService->clearToken($md5Token);
+                $cacheService->delete($md5Token);
             }
             $this->authFailAfter($id, $type);
-            throw new AuthException(ApiErrorCode::ERR_LOGIN_STATUS);
+            throw new AuthException($code);
+        }
+        if ($pwd !== '' && $pwd !== md5($adminInfo->pwd)) {
+            throw new AuthException($code);
         }
 
         $adminInfo->type = $type;

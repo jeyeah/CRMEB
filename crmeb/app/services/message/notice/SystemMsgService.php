@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -12,10 +12,9 @@
 namespace app\services\message\notice;
 
 use app\services\message\NoticeService;
-use app\services\message\service\StoreServiceServices;
+use app\services\kefu\service\StoreServiceServices;
 use app\services\message\MessageSystemServices;
 use think\facade\Log;
-
 
 /**
  * 短信发送消息列表
@@ -30,7 +29,7 @@ class SystemMsgService extends NoticeService
      * 判断是否开启权限
      * @var bool
      */
-    private $isopend = true;
+    private $isOpen = true;
 
     /**
      * 是否开启权限
@@ -39,35 +38,36 @@ class SystemMsgService extends NoticeService
      */
     public function isOpen(string $mark)
     {
-        $this->isopend = $this->notceinfo['is_system'] === 1;
+        $this->isOpen = $this->noticeInfo['is_system'] === 1;
         return $this;
 
     }
 
-
     /**
      * 发送消息
-     * @param $uid uid
-     * @param array $data 模板内容
+     * @param int $uid
+     * @param $data
+     * @return bool|void
      */
     public function sendMsg(int $uid, $data)
     {
-        $this->isopend = $this->notceinfo['is_system'] === 1;
+        $this->isOpen = $this->noticeInfo['is_system'] === 1;
         try {
-            if ($this->isopend) {
-                $title = $this->notceinfo['system_title'];
-                $str = $this->notceinfo['system_text'];
+            if ($this->isOpen) {
+                $title = $this->noticeInfo['system_title'];
+                $str = $this->noticeInfo['system_text'];
                 foreach ($data as $key => $item) {
                     $str = str_replace('{' . $key . '}', $item, $str);
                     $title = str_replace('{' . $key . '}', $item, $title);
                 }
                 $sdata = [];
-                $sdata['mark'] = $this->notceinfo['mark'];
+                $sdata['mark'] = $this->noticeInfo['mark'];
                 $sdata['uid'] = $uid;
                 $sdata['content'] = $str;
                 $sdata['title'] = $title;
                 $sdata['type'] = 1;
                 $sdata['add_time'] = time();
+                $sdata['data'] = json_encode($data);
                 /** @var MessageSystemServices $MessageSystemServices */
                 $MessageSystemServices = app()->make(MessageSystemServices::class);
                 $MessageSystemServices->save($sdata);
@@ -80,8 +80,8 @@ class SystemMsgService extends NoticeService
 
     /**
      * 给客服发站内信
-     * @param array $notceinfo
-     * @param array $data
+     * @param $data
+     * @return bool|void
      */
     public function kefuSystemSend($data)
     {
@@ -91,21 +91,22 @@ class SystemMsgService extends NoticeService
         $StoreServiceServices = app()->make(StoreServiceServices::class);
         $adminList = $StoreServiceServices->getStoreServiceOrderNotice();
         try {
-            if ($this->isopend) {
+            if ($this->isOpen) {
                 $save = [];
-                $title = $this->notceinfo['system_title'];
-                $str = $this->notceinfo['system_text'];
+                $title = $this->noticeInfo['system_title'];
+                $str = $this->noticeInfo['system_text'];
                 foreach ($data as $k => $val) {
                     $str = str_replace('{' . $k . '}', $val, $str);
                     $title = str_replace('{' . $k . '}', $val, $title);
                 }
                 foreach ($adminList as $key => $item) {
-                    $save[$key]['mark'] = $this->notceinfo['mark'];
+                    $save[$key]['mark'] = $this->noticeInfo['mark'];
                     $save[$key]['uid'] = $item['uid'];
                     $save[$key]['content'] = $str;
                     $save[$key]['title'] = $title;
                     $save[$key]['type'] = 2;
                     $save[$key]['add_time'] = time();
+                    $save[$key]['data'] = json_encode($data);
                 }
                 $MessageSystemServices->saveAll($save);
             }
@@ -114,6 +115,4 @@ class SystemMsgService extends NoticeService
             return true;
         }
     }
-
-
 }

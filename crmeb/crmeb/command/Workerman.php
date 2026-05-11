@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -102,7 +102,7 @@ class Workerman extends Command
         } else {
             $context = [];
         }
-        Worker::$pidFile = app()->getRootPath() . 'workerman.pid';
+        Worker::$pidFile = app()->getRootPath() . 'runtime/workerman.pid';
         if (!$server || $server == 'admin') {
             var_dump('admin');
             //创建 admin 长连接服务

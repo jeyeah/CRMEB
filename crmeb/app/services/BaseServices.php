@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -11,6 +11,7 @@
 
 namespace app\services;
 
+use crmeb\traits\ServicesTrait;
 use crmeb\utils\JwtAuth;
 use think\facade\Db;
 use think\facade\Config;
@@ -22,6 +23,9 @@ use think\facade\Route as Url;
  */
 abstract class BaseServices
 {
+
+    use ServicesTrait;
+
     /**
      * 模型注入
      * @var object
@@ -64,13 +68,15 @@ abstract class BaseServices
      * 创建token
      * @param int $id
      * @param $type
+     * @param string $pwd
      * @return array
+     * @throws \Psr\SimpleCache\InvalidArgumentException
      */
-    public function createToken(int $id, $type)
+    public function createToken(int $id, $type, $pwd = '')
     {
         /** @var JwtAuth $jwtAuth */
         $jwtAuth = app()->make(JwtAuth::class);
-        return $jwtAuth->createToken($id, $type);
+        return $jwtAuth->createToken($id, $type, ['pwd' => md5($pwd)]);
     }
 
     /**

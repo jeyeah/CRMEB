@@ -2,13 +2,13 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
 // | Author: CRMEB Team <admin@crmeb.com>
 // +----------------------------------------------------------------------
-declare (strict_types = 1);
+declare (strict_types=1);
 
 namespace app\services\activity\coupon;
 
@@ -21,8 +21,8 @@ use app\services\user\member\MemberCardServices;
 use app\services\user\member\MemberRightServices;
 use app\services\user\UserServices;
 use crmeb\exceptions\AdminException;
+use crmeb\exceptions\ApiException;
 use crmeb\services\FormBuilder;
-use think\exception\ValidateException;
 
 /**
  *
@@ -68,7 +68,8 @@ class StoreCouponIssueServices extends BaseServices
         return compact('list', 'count');
     }
 
-    /**获取会员优惠券列表
+    /**
+     * 获取会员优惠券列表
      * @param array $where
      * @return array
      * @throws \think\db\exception\DataNotFoundException
@@ -87,30 +88,62 @@ class StoreCouponIssueServices extends BaseServices
      */
     public function saveCoupon($data)
     {
+        if ($data['start_time'] && $data['start_use_time']) {
+            if ($data['start_use_time'] < $data['start_time']) {
+                throw new AdminException(400513);
+            }
+        }
+
+        if (!in_array((int)$data['receive_type'], [1, 2, 3, 4])) {
+            throw new AdminException(400758);
+        }
+
+        if (!in_array((int)$data['is_permanent'], [0, 1])) {
+            throw new AdminException(400758);
+        }
+
+        if (empty($data['coupon_title'])) {
+            throw new AdminException(400759);
+        }
+
+        if ($data['end_time'] && $data['end_use_time']) {
+            if ($data['end_use_time'] < $data['end_time']) {
+                throw new AdminException(400514);
+            }
+        }
+
         $data['start_use_time'] = strtotime((string)$data['start_use_time']);
         $data['end_use_time'] = strtotime((string)$data['end_use_time']);
         $data['start_time'] = strtotime((string)$data['start_time']);
         $data['end_time'] = strtotime((string)$data['end_time']);
         $data['title'] = $data['coupon_title'];
         $data['remain_count'] = $data['total_count'];
+        $data['category_id'] = implode(',', $data['category_id']);
         if ($data['receive_type'] == 2 || $data['receive_type'] == 3) {
             $data['is_permanent'] = 1;
             $data['total_count'] = 0;
         }
         $data['add_time'] = time();
         $res = $this->dao->save($data);
-        if ($data['product_id'] !== '' && $res) {
-            $productIds = explode(',', $data['product_id']);
+        if (($data['product_id'] !== '' || $data['category_id'] !== '') && $res) {
             $couponData = [];
-            foreach ($productIds as $product_id) {
-                $couponData[] = ['product_id' => $product_id, 'coupon_id' => $res->id];
+            if ($data['product_id'] !== '') {
+                $productIds = explode(',', $data['product_id']);
+                foreach ($productIds as $product_id) {
+                    $couponData[] = ['product_id' => $product_id, 'coupon_id' => $res->id];
+                }
+            } elseif ($data['category_id'] !== '') {
+                $categoryIds = explode(',', $data['category_id']);
+                foreach ($categoryIds as $category_id) {
+                    $couponData[] = ['category_id' => $category_id, 'coupon_id' => $res->id];
+                }
             }
             /** @var StoreCouponProductServices $storeCouponProductService */
             $storeCouponProductService = app()->make(StoreCouponProductServices::class);
             $storeCouponProductService->saveAll($couponData);
         }
-        if (!$res) throw new AdminException('添加优惠券失败!');
-        return true;
+        if (!$res) throw new AdminException(100022);
+        return (int)$res->id;
     }
 
 
@@ -123,7 +156,7 @@ class StoreCouponIssueServices extends BaseServices
     public function createForm(int $id)
     {
         $issueInfo = $this->dao->get($id);
-        if (-1 == $issueInfo['status'] || 1 == $issueInfo['is_del']) return app('json')->fail('状态错误,无法修改');
+        if (-1 == $issueInfo['status'] || 1 == $issueInfo['is_del']) throw new AdminException(100007);
         $f = [FormBuilder::radio('status', '是否开启', $issueInfo['status'])->options([['label' => '开启', 'value' => 1], ['label' => '关闭', 'value' => 0]])];
         return create_form('状态修改', $f, $this->url('/marketing/coupon/released/status/' . $id), 'PUT');
     }
@@ -137,7 +170,7 @@ class StoreCouponIssueServices extends BaseServices
     {
         $coupon = $this->dao->get($id);
         if (!$coupon) {
-            throw new ValidateException('优惠券不存在');
+            throw new AdminException(400515);
         }
         if ($coupon['receive_type'] != 4) {
             /** @var StoreCouponIssueUserServices $storeCouponIssueUserService */
@@ -213,41 +246,38 @@ class StoreCouponIssueServices extends BaseServices
             $ids = array_column($couponList, 'id');
             /** @var StoreCouponIssueUserServices $issueUser */
             $issueUser = app()->make(StoreCouponIssueUserServices::class);
-            $userCouponIds = $issueUser->getColumn([['uid', '=', $uid], ['issue_coupon_id', 'in', $ids]], 'issue_coupon_id') ?? [];
             foreach ($couponList as $item) {
-                if (!$userCouponIds || !in_array($item['id'], $userCouponIds)) {
-                    $data['cid'] = $item['id'];
-                    $data['uid'] = $uid;
-                    $data['coupon_title'] = $item['title'];
-                    $data['coupon_price'] = $item['coupon_price'];
-                    $data['use_min_price'] = $item['use_min_price'];
-                    if ($item['coupon_time']) {
-                        $data['add_time'] = $time;
-                        $data['end_time'] = $data['add_time'] + $item['coupon_time'] * 86400;
-                    } else {
-                        $data['add_time'] = $item['start_use_time'];
-                        $data['end_time'] = $item['end_use_time'];
-                    }
-                    $data['type'] = 'get';
-                    $issue['uid'] = $uid;
-                    $issue['issue_coupon_id'] = $item['id'];
-                    $issue['add_time'] = $time;
-                    $issueUserData[] = $issue;
-                    $couponData[] = $data;
-                    unset($data);
-                    unset($issue);
+                $data['cid'] = $item['id'];
+                $data['uid'] = $uid;
+                $data['coupon_title'] = $item['title'];
+                $data['coupon_price'] = $item['coupon_price'];
+                $data['use_min_price'] = $item['use_min_price'];
+                if ($item['coupon_time']) {
+                    $data['add_time'] = $time;
+                    $data['end_time'] = $data['add_time'] + $item['coupon_time'] * 86400;
+                } else {
+                    $data['add_time'] = $item['start_use_time'];
+                    $data['end_time'] = $item['end_use_time'];
                 }
+                $data['type'] = 'get';
+                $issue['uid'] = $uid;
+                $issue['issue_coupon_id'] = $item['id'];
+                $issue['add_time'] = $time;
+                $issueUserData[] = $issue;
+                $couponData[] = $data;
+                unset($data);
+                unset($issue);
             }
             if ($couponData) {
                 /** @var StoreCouponUserServices $storeCouponUser */
                 $storeCouponUser = app()->make(StoreCouponUserServices::class);
                 if (!$storeCouponUser->saveAll($couponData)) {
-                    throw new AdminException('发劵失败');
+                    throw new AdminException(100030);
                 }
             }
             if ($issueUserData) {
                 if (!$issueUser->saveAll($issueUserData)) {
-                    throw new AdminException('发劵失败');
+                    throw new AdminException(100031);
                 }
             }
         }
@@ -266,24 +296,22 @@ class StoreCouponIssueServices extends BaseServices
     public function getIssueCouponList(int $uid, array $where)
     {
         [$page, $limit] = $this->getPageValue();
+        $cateId = [];
         if ($where['product_id'] == 0) {
-            $typeId = 0;
-            $cateId = 0;
             if ($where['type'] == -1) { // PC端获取优惠券
-                $list = $this->dao->getPcIssueCouponList($uid, [], 0, 0);
+                $list = $this->dao->getPcIssueCouponList($uid, []);
             } else {
-                $list = $this->dao->getIssueCouponList($uid, (int)$where['type'], $typeId, $page, $limit);
-                if (!$list) $list = $this->dao->getIssueCouponList($uid, 1, $typeId, $page, $limit);
-                if (!$list) $list = $this->dao->getIssueCouponList($uid, 2, $typeId, $page, $limit);
+                $list = $this->dao->getIssueCouponList($uid, (int)$where['type'], 0, $page, $limit);
+                if (!$list) $list = $this->dao->getIssueCouponList($uid, 1, 0, $page, $limit);
+                if (!$list) $list = $this->dao->getIssueCouponList($uid, 2, 0, $page, $limit);
             }
         } else {
             /** @var StoreProductServices $storeProductService */
             $storeProductService = app()->make(StoreProductServices::class);
             /** @var StoreCategoryServices $storeCategoryService */
             $storeCategoryService = app()->make(StoreCategoryServices::class);
-
             $cateId = $storeProductService->value(['id' => $where['product_id']], 'cate_id');
-            $cateId = explode(',', $cateId);
+            $cateId = explode(',', (string)$cateId);
             $cateId = array_merge($cateId, $storeCategoryService->cateIdByPid($cateId));
             $cateId = array_diff($cateId, [0]);
             if ($where['type'] == -1) { // PC端获取优惠券
@@ -302,10 +330,10 @@ class StoreCouponIssueServices extends BaseServices
         foreach ($list as &$v) {
             $v['coupon_price'] = floatval($v['coupon_price']);
             $v['use_min_price'] = floatval($v['use_min_price']);
-            $v['is_use'] = $uid && isset($v['used']);
+            $v['is_use'] = count($v['used']);
             if ($v['end_use_time']) {
                 $v['start_use_time'] = date('Y/m/d', $v['start_use_time']);
-                $v['end_use_time'] = $v['end_use_time'] ? date('Y/m/d', $v['end_use_time']) : date('Y/m/d', time() + 86400);
+                $v['end_use_time'] = date('Y/m/d', $v['end_use_time']);
             }
             if ($v['start_time']) {
                 $v['start_time'] = date('Y/m/d', $v['start_time']);
@@ -317,23 +345,37 @@ class StoreCouponIssueServices extends BaseServices
         return $data;
     }
 
-    public function issueUserCoupon($id, $user)
+    /**
+     * 领取优惠券
+     * @param $id
+     * @param $user
+     * @param bool $is_receive
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
+     */
+    public function issueUserCoupon($id, $user, bool $is_receive = false)
     {
         $issueCouponInfo = $this->dao->getInfo((int)$id);
         $uid = $user->uid;
-        if (!$issueCouponInfo) throw new ValidateException('领取的优惠劵已领完或已过期!');
+        if (!$issueCouponInfo) throw new ApiException(400516);
         /** @var MemberRightServices $memberRightService */
         $memberRightService = app()->make(MemberRightServices::class);
         if ($issueCouponInfo->receive_type == 4 && (!$user->is_money_level || !$memberRightService->getMemberRightStatus("coupon"))) {
-            if (!$user->is_money_level) throw new ValidateException('您不是付费会员!');
-            if (!$memberRightService->getMemberRightStatus("coupon")) throw new ValidateException('暂时无法领取!');
+            if (!$user->is_money_level) throw new ApiException(400097);
+            if (!$memberRightService->getMemberRightStatus("coupon")) throw new ApiException(400098);
         }
         /** @var StoreCouponIssueUserServices $issueUserService */
         $issueUserService = app()->make(StoreCouponIssueUserServices::class);
+        if ($is_receive) {
+            $alreadyReceived = $issueUserService->count(['uid' => $uid, 'issue_coupon_id' => $id]);
+            if ($alreadyReceived >= $issueCouponInfo['receive_limit']) {
+                throw new ApiException(400518);
+            }
+        }
         /** @var StoreCouponUserServices $couponUserService */
         $couponUserService = app()->make(StoreCouponUserServices::class);
-        if ($issueUserService->getOne(['uid' => $uid, 'issue_coupon_id' => $id])) throw new ValidateException('已领取过该优惠劵!');
-        if ($issueCouponInfo->remain_count <= 0 && !$issueCouponInfo->is_permanent) throw new ValidateException('抱歉优惠券已经领取完了！');
+        if ($issueCouponInfo->remain_count <= 0 && !$issueCouponInfo->is_permanent) throw new ApiException(400518);
         $this->transaction(function () use ($issueUserService, $uid, $id, $couponUserService, $issueCouponInfo) {
             $issueUserService->save(['uid' => $uid, 'issue_coupon_id' => $id, 'add_time' => time()]);
             $couponUserService->addUserCoupon($uid, $issueCouponInfo, "get");
@@ -387,7 +429,7 @@ class StoreCouponIssueServices extends BaseServices
         /** @var UserServices $userServices */
         $userServices = app()->make(UserServices::class);
         if (!$userServices->getUserInfo($uid)) {
-            throw new ValidateException('数据不存在');
+            throw new ApiException(100100);
         }
         /** @var StoreCouponUserServices $storeConponUser */
         $storeConponUser = app()->make(StoreCouponUserServices::class);
@@ -408,40 +450,33 @@ class StoreCouponIssueServices extends BaseServices
         $storeCouponUser = app()->make(StoreCouponUserServices::class);
         /** @var StoreCouponIssueUserServices $storeCouponIssueUser */
         $storeCouponIssueUser = app()->make(StoreCouponIssueUserServices::class);
-        $uids = $storeCouponIssueUser->getColumn(['issue_coupon_id' => $coupon['id']], 'uid');
         foreach ($user as $k => $v) {
-            if (in_array($v, $uids)) {
-                continue;
+            $data[$k]['cid'] = $coupon['id'];
+            $data[$k]['uid'] = $v;
+            $data[$k]['coupon_title'] = $coupon['title'];
+            $data[$k]['coupon_price'] = $coupon['coupon_price'];
+            $data[$k]['use_min_price'] = $coupon['use_min_price'];
+            $data[$k]['add_time'] = time();
+            if ($coupon['coupon_time']) {
+                $data[$k]['start_time'] = $data[$k]['add_time'];
+                $data[$k]['end_time'] = $data[$k]['add_time'] + $coupon['coupon_time'] * 86400;
             } else {
-                $data[$k]['cid'] = $coupon['id'];
-                $data[$k]['uid'] = $v;
-                $data[$k]['coupon_title'] = $coupon['title'];
-                $data[$k]['coupon_price'] = $coupon['coupon_price'];
-                $data[$k]['use_min_price'] = $coupon['use_min_price'];
-                $data[$k]['add_time'] = time();
-                if ($coupon['coupon_time']) {
-                    $data[$k]['start_time'] = $data[$k]['add_time'];
-                    $data[$k]['end_time'] = $data[$k]['add_time'] + $coupon['coupon_time'] * 86400;
-                } else {
-                    $data[$k]['start_time'] = $coupon['start_use_time'];
-                    $data[$k]['end_time'] = $coupon['end_use_time'];
-                }
-                $data[$k]['type'] = 'send';
-                $issueData[$k]['uid'] = $v;
-                $issueData[$k]['issue_coupon_id'] = $coupon['id'];
-                $issueData[$k]['add_time'] = time();
+                $data[$k]['start_time'] = $coupon['start_use_time'];
+                $data[$k]['end_time'] = $coupon['end_use_time'];
             }
+            $data[$k]['type'] = 'send';
+            $issueData[$k]['uid'] = $v;
+            $issueData[$k]['issue_coupon_id'] = $coupon['id'];
+            $issueData[$k]['add_time'] = time();
         }
         if (!empty($data)) {
             if (!$storeCouponUser->saveAll($data)) {
-                throw new AdminException('发劵失败');
+                throw new AdminException(100030);
             }
             if (!$storeCouponIssueUser->saveAll($issueData)) {
-                throw new AdminException('发劵失败');
+                throw new AdminException(100031);
             }
             return true;
-        } else {
-            throw new AdminException('选择用户已拥有该优惠券，请勿重复发放');
         }
     }
 
@@ -457,23 +492,24 @@ class StoreCouponIssueServices extends BaseServices
      * @throws \think\db\exception\DbException
      * @throws \think\db\exception\ModelNotFoundException
      */
-    public function beUsableCouponList(int $uid, $cartId, bool $new)
+    public function beUsableCouponList(int $uid, $cartId, bool $new, int $shippingType = 1)
     {
         /** @var StoreCartServices $services */
         $services = app()->make(StoreCartServices::class);
-        $cartGroup = $services->getUserProductCartListV1($uid, $cartId, $new);
+        $cartGroup = $services->getUserProductCartListV1($uid, $cartId, $new, [], $shippingType);
         /** @var StoreCouponUserServices $coupServices */
         $coupServices = app()->make(StoreCouponUserServices::class);
         return $coupServices->getUsableCouponList($uid, $cartGroup);
     }
 
-    /**获取单个优惠券类型
+    /**
+     * 获取单个优惠券类型
      * @param array $where
      * @return mixed
      */
     public function getOne(array $where)
     {
-        if (!$where) throw new AdminException('参数缺失!');
+        if (!$where) throw new AdminException(100100);
         return $this->dao->getOne($where);
 
     }
@@ -596,5 +632,23 @@ class StoreCouponIssueServices extends BaseServices
             $item['use_min_price'] = floatval($item['use_min_price']);
         }
         return $list;
+    }
+
+    /**
+     * 获取列表
+     * @param array $where
+     * @return array
+     * @throws \think\db\exception\DataNotFoundException
+     * @throws \think\db\exception\DbException
+     * @throws \think\db\exception\ModelNotFoundException
+     */
+    public function getCouponList(array $where)
+    {
+        [$page, $limit] = $this->getPageValue();
+        $where['is_del'] = 0;
+        $field = 'id, coupon_title, type, coupon_price, use_min_price, receive_type, is_permanent, add_time, start_time, end_time, start_use_time, end_use_time, coupon_time, status, total_count, remain_count';
+        $list = $this->dao->getList($where, $page, $limit, $field);
+        $count = $this->dao->count($where);
+        return compact('list', 'count');
     }
 }

@@ -2,7 +2,7 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
@@ -18,7 +18,7 @@ use app\services\product\product\StoreCategoryServices;
 use app\services\user\member\MemberCardServices;
 use app\services\user\UserBillServices;
 use app\services\user\UserServices;
-use think\exception\ValidateException;
+use crmeb\exceptions\ApiException;
 use app\services\user\UserAddressServices;
 use app\services\activity\coupon\StoreCouponUserServices;
 use app\services\shipping\ShippingTemplatesFreeServices;
@@ -84,7 +84,7 @@ class StoreOrderComputedServices extends BaseServices
         if ($offlinePayStatus == 2) unset($systemPayType['offline']);
         if (strtolower($payType) != 'pc' && strtolower($payType) != 'friend') {
             if (!array_key_exists($payType, $systemPayType)) {
-                throw new ValidateException('选择支付方式有误');
+                throw new ApiException(410241);
             }
         }
         if (!$userInfo) {
@@ -92,7 +92,7 @@ class StoreOrderComputedServices extends BaseServices
             $userServices = app()->make(UserServices::class);
             $userInfo = $userServices->getUserInfo($uid);
             if (!$userInfo) {
-                throw new ValidateException('用户不存在!');
+                throw new ApiException(410032);
             }
         }
         $cartInfo = $cartGroup['cartInfo'];
@@ -158,7 +158,7 @@ class StoreOrderComputedServices extends BaseServices
             $couponServices = app()->make(StoreCouponUserServices::class);
             $couponInfo = $couponServices->getOne([['id', '=', $couponId], ['uid', '=', $uid], ['is_fail', '=', 0], ['status', '=', 0], ['start_time', '<', time()], ['end_time', '>', time()]], '*', ['issue']);
             if (!$couponInfo) {
-                throw new ValidateException('选择的优惠劵无效!');
+                throw new ApiException(410242);
             }
             $type = $couponInfo['applicable_type'] ?? 0;
             $flag = false;
@@ -175,9 +175,10 @@ class StoreOrderComputedServices extends BaseServices
                 case 1://品类券
                     /** @var StoreCategoryServices $storeCategoryServices */
                     $storeCategoryServices = app()->make(StoreCategoryServices::class);
-                    $cateGorys = $storeCategoryServices->getAllById((int)$couponInfo['category_id']);
-                    if ($cateGorys) {
-                        $cateIds = array_column($cateGorys, 'id');
+                    $coupon_category = explode(',', (string)$couponInfo['category_id']);
+                    $category_ids = $storeCategoryServices->getAllById($coupon_category);
+                    if ($category_ids) {
+                        $cateIds = array_column($category_ids, 'id');
                         foreach ($cartInfo as $cart) {
                             if (isset($cart['productInfo']['cate_id']) && array_intersect(explode(',', $cart['productInfo']['cate_id']), $cateIds)) {
                                 $price = bcadd($price, bcmul((string)$cart['truePrice'], (string)$cart['cart_num'], 2), 2);
@@ -199,18 +200,18 @@ class StoreOrderComputedServices extends BaseServices
                 $flag = true;
             }
             if (!$flag) {
-                throw new ValidateException('不满足优惠劵的使用条件!');
+                throw new ApiException(410243);
             }
-            $payPrice = (float)bcsub((string)$payPrice, (string)$couponInfo['coupon_price'], 2);
             if ($isCreate) {
                 $res1 = $couponServices->useCoupon($couponId);
             }
-            $couponPrice = $couponInfo['coupon_price'];
+            $couponPrice = $couponInfo['coupon_price'] > $price ? $price : $couponInfo['coupon_price'];
+            $payPrice = (float)bcsub((string)$payPrice, (string)$couponPrice, 2);
         } else {
             $couponPrice = 0;
         }
         if (!$res1) {
-            throw new ValidateException('使用优惠劵失败!');
+            throw new ApiException(410244);
         }
         return [$payPrice, $couponPrice];
     }
@@ -318,7 +319,9 @@ class StoreOrderComputedServices extends BaseServices
         $sumPrice = $this->getOrderSumPrice($cartInfo, 'sum_price');//获取订单原总金额
         $totalPrice = $this->getOrderSumPrice($cartInfo, 'truePrice');//获取订单svip、用户等级优惠之后总金额
         $costPrice = $this->getOrderSumPrice($cartInfo, 'costPrice');//获取订单成本价
-        $vipPrice = $this->getOrderSumPrice($cartInfo, 'vip_truePrice');//获取订单会员优惠金额
+        $vipPrice = $this->getOrderSumPrice($cartInfo, 'vip_truePrice');//获取订单等级和付费会员总优惠金额
+        $levelPrice = $this->getOrderSumPrice($cartInfo, 'level');//获取会员等级优惠
+        $memberPrice = $this->getOrderSumPrice($cartInfo, 'member');//获取付费会员优惠
 
         // 判断商品包邮和固定运费
         foreach ($cartInfo as $key => &$item) {
@@ -327,6 +330,7 @@ class StoreOrderComputedServices extends BaseServices
                 $item['postage_price'] = 0;
             } elseif ($item['productInfo']['freight'] == 2) {
                 $item['postage_price'] = bcmul((string)$item['productInfo']['postage'], (string)$item['cart_num'], 2);
+                $item['origin_postage_price'] = bcmul((string)$item['productInfo']['postage'], (string)$item['cart_num'], 2);
                 $storePostage = bcadd((string)$storePostage, (string)$item['postage_price'], 2);
             }
         }
@@ -367,7 +371,8 @@ class StoreOrderComputedServices extends BaseServices
                     } else {
                         $num = $cart['cart_num'] * $cart['productInfo']['attrInfo']['volume'];
                     }
-                    $region = $regions[$tempId] ?? $regions[1];
+                    $region = $regions[$tempId] ?? ($regions[1] ?? []);
+                    if (!$region) continue;
                     if (!isset($temp_num[$tempId])) {
                         $temp_num[$tempId] = [
                             'number' => $num,
@@ -440,8 +445,9 @@ class StoreOrderComputedServices extends BaseServices
                     }
                 }
                 if (count($storePostage_arr)) {
+                    $maxStorePostage = max($storePostage_arr);
                     //获取运费计算中的最大值
-                    $storePostage = bcadd((string)$storePostage, (string)(max($storePostage_arr)), 2);
+                    $storePostage = bcadd((string)$storePostage, (string)$maxStorePostage, 2);
                 }
             }
         }
@@ -460,9 +466,10 @@ class StoreOrderComputedServices extends BaseServices
                 $express_rule_number = $memberCardService->isOpenMemberCard('express');
                 $express_rule_number = $express_rule_number <= 0 ? 0 : $express_rule_number;
             }
+            $discountRate = bcdiv($express_rule_number, 100, 4);
             $truePostageArr = [];
             foreach ($postageArr as $postitem) {
-                if ($postitem['sum'] == $storePostage) {
+                if ($postitem['sum'] == ($maxStorePostage ?? 0)) {
                     $truePostageArr = $postitem['data'];
                     break;
                 }
@@ -470,25 +477,32 @@ class StoreOrderComputedServices extends BaseServices
             $cartAlready = [];
             foreach ($cartInfo as &$item) {
                 if (isset($item['productInfo']['freight']) && in_array($item['productInfo']['freight'], [1, 2])) {
+                    if ($item['productInfo']['freight'] == 2) {
+                        $item['postage_price'] = sprintf("%.2f", bcmul($item['postage_price'], $discountRate, 6));
+                    }
                     continue;
                 }
                 $tempId = $item['productInfo']['temp_id'] ?? 0;
                 $tempPostage = $truePostageArr[$tempId] ?? 0;
                 $tempNumber = $temp_num[$tempId]['number'] ?? 0;
                 if (!$tempId || !$tempPostage || !$tempNumber) continue;
+                $type = $temp_num[$tempId]['type'];
                 $cartNumber = $item['cart_num'];
-
                 if ((($cartAlready[$tempId]['number'] ?? 0) + $cartNumber) >= $tempNumber) {
                     $price = isset($cartAlready[$tempId]['price']) ? bcsub((string)$tempPostage, (string)$cartAlready[$tempId]['price'], 6) : $tempPostage;
                 } else {
                     $price = bcmul((string)$tempPostage, bcdiv((string)$cartNumber, (string)$tempNumber, 6), 6);
                 }
-
                 $cartAlready[$tempId]['number'] = bcadd((string)($cartNumber[$tempId]['number'] ?? 0), (string)$cartNumber, 4);
                 $cartAlready[$tempId]['price'] = bcadd((string)($cartNumber[$tempId]['price'] ?? 0.00), (string)$price, 4);
 
                 if ($express_rule_number && $express_rule_number < 100) {
-                    $price = bcmul($price, bcdiv($express_rule_number, 100, 4), 4);
+                    $price = bcmul($price, $discountRate, 4);
+                }
+                if ($type == 2) {
+                    $price = bcmul($price, $item['productInfo']['attrInfo']['weight'], 6);
+                } elseif ($type == 3) {
+                    $price = bcmul($price, $item['productInfo']['attrInfo']['volume'], 6);
                 }
                 $price = sprintf("%.2f", $price);
                 $item['postage_price'] = $price;
@@ -502,7 +516,7 @@ class StoreOrderComputedServices extends BaseServices
                 $storePostage = $storePostage;
             }
         }
-        return compact('storePostage', 'storeFreePostage', 'isStoreFreePostage', 'sumPrice', 'totalPrice', 'costPrice', 'vipPrice', 'storePostageDiscount', 'cartInfo');
+        return compact('storePostage', 'storeFreePostage', 'isStoreFreePostage', 'sumPrice', 'totalPrice', 'costPrice', 'vipPrice', 'storePostageDiscount', 'cartInfo', 'levelPrice', 'memberPrice');
     }
 
     /**
@@ -518,7 +532,13 @@ class StoreOrderComputedServices extends BaseServices
         foreach ($cartInfo as $cart) {
             if (isset($cart['cart_info'])) $cart = $cart['cart_info'];
             if ($is_unit) {
-                $SumPrice = bcadd($SumPrice, bcmul($cart['cart_num'], $cart[$key], 2), 2);
+                if ($key == 'level' || $key == 'member') {
+                    if ($cart['price_type'] == $key) {
+                        $SumPrice = bcadd($SumPrice, bcmul($cart['cart_num'], $cart['vip_truePrice'], 2), 2);
+                    }
+                } else {
+                    $SumPrice = bcadd($SumPrice, bcmul($cart['cart_num'], $cart[$key], 2), 2);
+                }
             } else {
                 $SumPrice = bcadd($SumPrice, $cart[$key], 2);
             }

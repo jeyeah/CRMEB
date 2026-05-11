@@ -3,7 +3,7 @@
 		<view class='hotList skeleton-rect index-wrapper' v-if="isShow && hotList.length">
 			<!-- <view class='hot-bg'>
 			</view> -->
-<!-- 			<view class='title acea-row row-between-wrapper'>
+			<!-- 			<view class='title acea-row row-between-wrapper'>
 				<view class='text line1'>
 					<text class='label'><text class="iconfont icon-paihangbang"></text>{{titleInfo[0].val}}</text>
 					{{titleInfo[1].val}}
@@ -17,13 +17,13 @@
 				<view class='text'>
 					<view class='name line1'>
 						<text class="iconfont icon-shoufaxinpin"></text>
-						{{titleInfo[0].val}}
+						{{$t(titleInfo[0].val)}}
 						<!-- <text class='new font-color'>NEW~</text> -->
 					</view>
-					<view class='line1 txt-btn'>{{titleInfo[1].val}}</view>
+					<view class='line1 txt-btn'>{{$t(titleInfo[1].val)}}</view>
 				</view>
 				<view class='more' @click="gopage(titleInfo[2].val)">
-					更多
+					{{$t(`更多`)}}
 					<text class='iconfont icon-jiantou'></text>
 				</view>
 			</view>
@@ -31,13 +31,13 @@
 				<block v-for="(item,index) in hotList" :key='index'>
 					<view class='item' @click="gopage('/pages/goods_details/index?id='+item.id)">
 						<view class='pictrue'>
-							<image :src='item.image'></image>
+							<easy-loadimage mode="widthFix" :image-src="item.image"></easy-loadimage>
 							<image v-if="index == 0" src='/static/images/one.png' class='numPic'></image>
 							<image v-else-if="index == 1" src='/static/images/two.png' class='numPic'></image>
 							<image v-else-if="index == 2" src='/static/images/three.png' class='numPic'></image>
 						</view>
 						<view class="rectangle">
-							热度 TOP {{index+1}}
+							{{$t(`热度 TOP`)}} {{index+1}}
 						</view>
 						<view class='name line1'>{{item.store_name}}</view>
 						<!-- <view class='money font-color'>
@@ -49,7 +49,7 @@
 			</view>
 		</view>
 		<view class='hotList index-wrapper' v-if="!isShow && isIframe && hotList.length">
-	<!-- 		<view class='hot-bg'>
+			<!-- 		<view class='hot-bg'>
 				<view class='title acea-row row-between-wrapper'>
 					<view class='text line1'>
 						<text class='label'><text class="iconfont icon-paihangbang"></text>{{titleInfo[0].val}}</text>
@@ -71,7 +71,7 @@
 					<view class='line1 txt-btn'>{{titleInfo[1].val}}</view>
 				</view>
 				<view class='more' @click="gopage(titleInfo[2].val)">
-					更多
+					{{$t(`更多`)}}
 					<text class='iconfont icon-jiantou'></text>
 				</view>
 			</view>
@@ -104,7 +104,7 @@
 					<view class='line1 txt-btn'>{{titleInfo[1].val}}</view>
 				</view>
 				<view class='more' @click="gopage(titleInfo[2].val)">
-					更多
+					{{$t(`更多`)}}
 					<text class='iconfont icon-jiantou'></text>
 				</view>
 			</view>
@@ -120,7 +120,7 @@
 					</view>
 				</view>
 			</view> -->
-			<view class="empty-img">排行榜、暂无数据</view>
+			<view class="empty-img">{{$t(`排行榜、暂无数据`)}}</view>
 		</view>
 	</view>
 </template>
@@ -260,6 +260,7 @@
 
 	.hotList .title .text {
 		display: flex;
+
 		.txt-btn {
 			display: flex;
 			align-items: flex-end;
@@ -332,6 +333,19 @@
 		width: 100%;
 		height: 100%;
 		border-radius: 12rpx;
+	}
+
+	.hotList .list .item .pictrue {
+
+		/deep/,
+		/deep/image,
+		/deep/.easy-loadimage,
+		/deep/uni-image {
+
+			width: 180rpx;
+			height: 180rpx;
+			border-radius: 12rpx;
+		}
 	}
 
 	.hotList .list .item .pictrue .numPic {

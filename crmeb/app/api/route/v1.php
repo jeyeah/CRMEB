@@ -2,23 +2,25 @@
 // +----------------------------------------------------------------------
 // | CRMEB [ CRMEB赋能开发者，助力企业发展 ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2016~2020 https://www.crmeb.com All rights reserved.
+// | Copyright (c) 2016~2023 https://www.crmeb.com All rights reserved.
 // +----------------------------------------------------------------------
 // | Licensed CRMEB并不是自由软件，未经许可不能去掉CRMEB相关版权
 // +----------------------------------------------------------------------
 // | Author: CRMEB Team <admin@crmeb.com>
 // +----------------------------------------------------------------------
 
+use app\api\middleware\BlockerMiddleware;
 use think\facade\Route;
 use think\facade\Config;
 use think\Response;
 
 Route::any('wechat/serve', 'v1.wechat.WechatController/serve');//公众号服务
 Route::any('wechat/notify', 'v1.wechat.WechatController/notify');//公众号支付回调
+Route::any('wechat/v3notify', 'v1.wechat.WechatController/v3notify');//公众号支付回调
 Route::any('routine/notify', 'v1.wechat.AuthController/notify');//小程序支付回调
-
 Route::any('pay/notify/:type', 'v1.PayController/notify');//支付回调
 Route::get('get_script', 'v1.PublicController/getScript');//获取统计代码
+Route::get('version', 'v1.PublicController/getVersion');//获取统计代码
 
 Route::group(function () {
     //apple快捷登陆
@@ -31,6 +33,10 @@ Route::group(function () {
     Route::post('login/mobile', 'v1.LoginController/mobile')->name('loginMobile');
     //图片验证码
     Route::get('sms_captcha', 'v1.LoginController/captcha')->name('captcha');
+    //图形验证码
+    Route::get('ajcaptcha', 'v1.LoginController/ajcaptcha')->name('ajcaptcha');
+    //图形验证码
+    Route::post('ajcheck', 'v1.LoginController/ajcheck')->name('ajcheck');
     //验证码发送
     Route::post('register/verify', 'v1.LoginController/verify')->name('registerVerify');
     //手机号注册
@@ -41,6 +47,8 @@ Route::group(function () {
     Route::post('binding', 'v1.LoginController/binding_phone')->name('bindingPhone');
     // 支付宝复制链接支付
     Route::get('ali_pay', 'v1.order.StoreOrderController/aliPay')->name('aliPay');
+    //查询版权
+    Route::get('copyright', 'v1.PublicController/copyright')->option(['real_name' => '申请版权']);
 
 })->middleware(\app\http\middleware\AllowOriginMiddleware::class)->middleware(\app\api\middleware\StationOpenMiddleware::class);
 
@@ -57,6 +65,7 @@ Route::group(function () {
     Route::post('admin/order/delivery/keep/:id', 'v1.admin.StoreOrderController/delivery_keep')->name('adminOrderDeliveryKeep');//订单发货
     Route::post('admin/order/price', 'v1.admin.StoreOrderController/price')->name('adminOrderPrice');//订单改价
     Route::post('admin/order/remark', 'v1.admin.StoreOrderController/remark')->name('adminOrderRemark');//订单备注
+    Route::post('admin/order/agreeExpress', 'v1.admin.StoreOrderController/agreeExpress')->name('adminOrderAgreeExpress');//订单同意退货
     Route::post('admin/refund_order/remark', 'v1.admin.StoreOrderController/refundRemark')->name('refundRemark');//退款订单备注
     Route::get('admin/order/time', 'v1.admin.StoreOrderController/time')->name('adminOrderTime');//订单交易额时间统计
     Route::post('admin/order/offline', 'v1.admin.StoreOrderController/offline')->name('adminOrderOffline');//订单支付
@@ -70,7 +79,8 @@ Route::group(function () {
 
 //会员授权接口
 Route::group(function () {
-
+    //获取支付方式
+    Route::get('pay/config', 'v1.PayController/config')->name('payConfig');
     //用户修改手机号
     Route::post('user/updatePhone', 'v1.LoginController/update_binding_phone')->name('updateBindingPhone');
     //设置登录code
@@ -125,7 +135,7 @@ Route::group(function () {
     Route::get('sign/list', 'v1.user.UserSignController/sign_list')->name('signList');//签到列表
     Route::get('sign/month', 'v1.user.UserSignController/sign_month')->name('signIntegral');//签到列表（年月）
     Route::post('sign/user', 'v1.user.UserSignController/sign_user')->name('signUser');//签到用户信息
-    Route::post('sign/integral', 'v1.user.UserSignController/sign_integral')->name('signIntegral');//签到
+    Route::post('sign/integral', 'v1.user.UserSignController/sign_integral')->name('signIntegral')->middleware(BlockerMiddleware::class);//签到
     //优惠券类
     Route::post('coupon/receive', 'v1.store.StoreCouponsController/receive')->name('couponReceive'); //领取优惠券
     Route::post('coupon/receive/batch', 'v1.store.StoreCouponsController/receive_batch')->name('couponReceiveBatch'); //批量领取优惠券
@@ -139,16 +149,17 @@ Route::group(function () {
     Route::post('cart/num', 'v1.store.StoreCartController/num')->name('cartNum'); //购物车 修改商品数量
     Route::get('cart/count', 'v1.store.StoreCartController/count')->name('cartCount'); //购物车 获取数量
     //订单类
+    Route::post('order/check_shipping', 'v1.order.StoreOrderController/checkShipping')->name('checkShipping'); //检测是否显示快递和自提标签
     Route::post('order/confirm', 'v1.order.StoreOrderController/confirm')->name('orderConfirm'); //订单确认
     Route::post('order/computed/:key', 'v1.order.StoreOrderController/computedOrder')->name('computedOrder'); //计算订单金额
-    Route::post('order/create/:key', 'v1.order.StoreOrderController/create')->name('orderCreate'); //订单创建
+    Route::post('order/create/:key', 'v1.order.StoreOrderController/create')->name('orderCreate')->middleware(BlockerMiddleware::class); //订单创建
     Route::get('order/data', 'v1.order.StoreOrderController/data')->name('orderData'); //订单统计数据
     Route::get('order/list', 'v1.order.StoreOrderController/lst')->name('orderList'); //订单列表
     Route::get('order/detail/:uni/[:cartId]', 'v1.order.StoreOrderController/detail')->name('orderDetail'); //订单详情
     Route::get('order/refund_detail/:uni/[:cartId]', 'v1.order.StoreOrderController/refund_detail')->name('refundDetail'); //退款订单详情
-    Route::get('order/refund/reason', 'v1.order.StoreOrderController/refund_reason')->name('orderRefundReason'); //订单退款理由
-    Route::post('order/refund/verify', 'v1.order.StoreOrderController/refund_verify')->name('orderRefundVerify'); //订单退款审核
-    Route::post('order/take', 'v1.order.StoreOrderController/take')->name('orderTake'); //订单收货
+    Route::get('order/refund/reason', 'v1.order.StoreOrderController/refund_reason')->name('orderRefundReason')->middleware(BlockerMiddleware::class); //订单退款理由
+    Route::post('order/refund/verify', 'v1.order.StoreOrderController/refund_verify')->name('orderRefundVerify')->middleware(BlockerMiddleware::class); //订单退款审核
+    Route::post('order/take', 'v1.order.StoreOrderController/take')->name('orderTake')->middleware(BlockerMiddleware::class); //订单收货
     Route::get('order/express/:uni/[:type]', 'v1.order.StoreOrderController/express')->name('orderExpress'); //订单查看物流
     Route::post('order/del', 'v1.order.StoreOrderController/del')->name('orderDel'); //订单删除
     Route::post('order/again', 'v1.order.StoreOrderController/again')->name('orderAgain'); //订单 再次下单
@@ -182,6 +193,7 @@ Route::group(function () {
     Route::get('integral/list', 'v1.user.UserBillController/integral_list')->name('integralList');//积分记录
     Route::get('user/routine_code', 'v1.user.UserBillController/getRoutineCode')->name('getRoutineCode');//小程序二维码
     Route::get('user/spread_info', 'v1.user.UserBillController/getSpreadInfo')->name('getSpreadInfo');//获取分销背景等信息
+    Route::post('division/order', 'v1.user.UserBillController/divisionOrder')->name('divisionOrder');//事业部推广订单
     //提现类
     Route::get('extract/bank', 'v1.user.UserExtractController/bank')->name('extractBank');//提现银行/提现最低金额
     Route::post('extract/cash', 'v1.user.UserExtractController/cash')->name('extractCash');//提现申请
@@ -217,7 +229,7 @@ Route::group(function () {
     //消息站内信
     Route::get('user/message_system/list', 'v1.user.MessageSystemController/message_list')->name('MessageSystemList'); //站内信列表
     Route::get('user/message_system/detail/:id', 'v1.user.MessageSystemController/detail')->name('MessageSystemDetail'); //详情
-    Route::get('user/message_system/edit_message', 'v1.user.MessageSystemController/edit_message')->name('EditMessage');//站内信设为未读/删除ß
+    Route::get('user/message_system/edit_message', 'v1.user.MessageSystemController/edit_message')->name('EditMessage');//站内信设为未读/删除
 
     //积分商城订单
     Route::post('store_integral/order/confirm', 'v1.order.StoreIntegralOrderController/confirm')->name('storeIntegralOrderConfirm'); //订单确认
@@ -253,6 +265,15 @@ Route::group(function () {
     Route::post('agent/set_staff_percent', 'v1.user.DivisionController/setStaffPercent')->name('setStaffPercent');//设置员工分佣比例
     Route::get('agent/del_staff/:uid', 'v1.user.DivisionController/delStaff')->name('delStaff');//删除员工
 
+    /** 用户注销 */
+
+    Route::get('user_cancel', 'v1.user.UserController/SetUserCancel')->name('SetUserCancel');//用户注销
+
+    /** 用户浏览记录 */
+    Route::get('user/visit_list', 'v1.user.UserController/visitList')->name('visitList');//商品浏览列表
+    Route::delete('user/visit', 'v1.user.UserController/visitDelete')->name('visitDelete');//商品浏览记录删除
+
+
 })->middleware(\app\http\middleware\AllowOriginMiddleware::class)->middleware(\app\api\middleware\StationOpenMiddleware::class)->middleware(\app\api\middleware\AuthTokenMiddleware::class, true);
 //未授权接口
 Route::group(function () {
@@ -267,6 +288,7 @@ Route::group(function () {
     Route::get('search/keyword', 'v1.PublicController/search')->name('searchKeyword');//热门搜索关键字获取
     //商品分类类
     Route::get('category', 'v1.store.CategoryController/category')->name('category');
+    Route::get('category_version', 'v1.store.CategoryController/getCategoryVersion')->name('getCategoryVersion');//商品分类类版本
     //商品类
     Route::post('image_base64', 'v1.PublicController/get_image_base64')->name('getImageBase64');// 获取图片base64
     Route::get('product/detail/:id/[:type]', 'v1.store.StoreProductController/detail')->name('detail');//商品详情
@@ -310,7 +332,7 @@ Route::group(function () {
     //小程序登陆
     Route::post('wechat/mp_auth', 'v1.wechat.AuthController/mp_auth')->name('mpAuth');//小程序登陆
     Route::get('wechat/get_logo', 'v1.wechat.AuthController/get_logo')->name('getLogo');//小程序登陆授权展示logo
-    Route::get('wechat/teml_ids', 'v1.wechat.AuthController/teml_ids')->name('wechatTemlIds');//小程序订阅消息
+    Route::get('wechat/temp_ids', 'v1.wechat.AuthController/temp_ids')->name('wechatTempIds');//小程序订阅消息
     Route::get('wechat/live', 'v1.wechat.AuthController/live')->name('wechatLive');//小程序直播列表
     Route::get('wechat/livePlaybacks/:id', 'v1.wechat.AuthController/livePlaybacks')->name('livePlaybacks');//小程序直播回放
 
@@ -360,6 +382,38 @@ Route::group(function () {
     Route::get('get_open_adv', 'v1.PublicController/getOpenAdv')->name('getOpenAdv');
     //获取用户协议
     Route::get('user_agreement', 'v1.PublicController/getUserAgreement')->name('getUserAgreement');
+    Route::get('get_agreement/:type', 'v1.PublicController/getAgreement')->name('getAgreement');
+
+    //获取多语言类型列表
+    Route::get('get_lang_type_list', 'v1.PublicController/getLangTypeList')->name('getLangTypeList');
+    //获取当前语言json
+    Route::get('get_lang_json', 'v1.PublicController/getLangJson')->name('getLangJson');
+    //获取当前后台设置的默认语言类型
+    Route::get('get_default_lang_type', 'v1.PublicController/getDefaultLangType')->name('getLangJson');
+
+    /** 定时任务接口 */
+    //检测定时任务接口
+    Route::get('timer/check', 'v1.TimerController/timerCheck')->name('timerCheck');
+    //未支付自动取消订单
+    Route::get('timer/order_cancel', 'v1.TimerController/orderUnpaidCancel')->name('orderUnpaidCancel');
+    //拼团到期订单处理
+    Route::get('timer/pink_expiration', 'v1.TimerController/pinkExpiration')->name('pinkExpiration');
+    //自动解绑上级绑定
+    Route::get('timer/agent_unbind', 'v1.TimerController/agentUnbind')->name('agentUnbind');
+    //更新直播商品状态
+    Route::get('timer/live_product_status', 'v1.TimerController/syncGoodStatus')->name('syncGoodStatus');
+    //更新直播间状态
+    Route::get('timer/live_room_status', 'v1.TimerController/syncRoomStatus')->name('syncRoomStatus');
+    //自动收货
+    Route::get('timer/take_delivery', 'v1.TimerController/autoTakeOrder')->name('autoTakeOrder');
+    //查询预售到期商品自动下架
+    Route::get('timer/advance_off', 'v1.TimerController/downAdvance')->name('downAdvance');
+    //自动好评
+    Route::get('timer/product_replay', 'v1.TimerController/autoComment')->name('autoComment');
+    //清除昨日海报
+    Route::get('timer/clear_poster', 'v1.TimerController/emptyYesterdayAttachment')->name('emptyYesterdayAttachment');
+
+
 })->middleware(\app\http\middleware\AllowOriginMiddleware::class)->middleware(\app\api\middleware\StationOpenMiddleware::class)->middleware(\app\api\middleware\AuthTokenMiddleware::class, false);
 
 Route::miss(function () {

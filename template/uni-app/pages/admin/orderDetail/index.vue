@@ -3,7 +3,7 @@
 		<view class="header acea-row row-middle">
 			<view class="state">{{ title }}</view>
 			<view class="data">
-				<view class="order-num">订单：{{ orderInfo.order_id }}</view>
+				<view class="order-num">{{$t(`订单`)}}：{{ orderInfo.order_id }}</view>
 				<view>
 					<span class="time">{{ orderInfo._add_time }}</span>
 				</view>
@@ -12,7 +12,7 @@
 		<view class="remarks acea-row row-between-wrapper" v-if="goname != 'looks'">
 			<span class="iconfont icon-zhinengkefu-"></span>
 			<input class="line1" style="text-align: left;" :value="
-          orderInfo.remark ? orderInfo.remark : '订单未备注，点击添加备注信息'
+          orderInfo.remark ? orderInfo.remark : $t(`订单未备注，点击添加备注信息`)
         " disabled @click="modify('1')" />
 		</view>
 		<view class="orderingUser acea-row row-middle">
@@ -24,11 +24,11 @@
         }}<span class="phone">{{ orderInfo.user_phone }}</span>
 				<!-- #ifdef H5 -->
 				<span class="copy copy-data"
-					:data-clipboard-text="`${orderInfo.real_name} ${orderInfo.user_phone} ${orderInfo.user_address}`">复制</span>
+					:data-clipboard-text="`${orderInfo.real_name} ${orderInfo.user_phone} ${orderInfo.user_address}`">{{$t(`复制`)}}</span>
 				<!-- #endif -->
-				<!-- #ifdef MP -->
+				<!-- #ifndef H5 -->
 				<span class="copy copy-data"
-					@click="copyNum(`${orderInfo.real_name} ${orderInfo.user_phone} ${orderInfo.user_address}`)">复制</span>
+					@click="copyNum(`${orderInfo.real_name} ${orderInfo.user_phone} ${orderInfo.user_address}`)">{{$t(`复制`)}}</span>
 				<!-- #endif -->
 			</view>
 			<view>{{ orderInfo.user_address }}</view>
@@ -51,94 +51,107 @@
 					</view>
 				</view>
 				<view class="money">
-					<view class="x-money">￥{{ item.productInfo.price }}</view>
+					<view class="x-money">{{$t(`￥`)}}{{ item.productInfo.price }}</view>
 					<view class="num">x{{ item.cart_num }}</view>
-					<view class="y-money">￥{{ item.productInfo.ot_price }}</view>
+					<view class="y-money">{{$t(`￥`)}}{{ item.productInfo.ot_price }}</view>
 				</view>
 			</navigator>
 		</view>
-		<view class="public-total">
-			共{{ orderInfo.total_num }}件商品，应支付
-			<span class="money">￥{{ orderInfo.pay_price }}</span> ( 邮费 ¥{{
+		<view class="public-total" v-if="orderInfo.total_num">
+			{{$t(`共`)}}{{ orderInfo.total_num }}{{$t(`件商品，应支付`)}}
+			<span class="money">{{$t(`￥`)}}{{ orderInfo.pay_price }}</span> ( {{$t(`邮费`)}} {{$t(`￥`)}}{{
         orderInfo.pay_postage
       }}
 			)
 		</view>
-		<view class="wrapper">
+		<view class="wrapper" v-if="orderInfo.order_id">
 			<view class="item acea-row row-between">
-				<view>订单编号：</view>
+				<view>{{$t(`订单编号`)}}：</view>
 				<view class="conter acea-row row-middle row-right">
 					{{ orderInfo.order_id
           }}
 					<!-- #ifdef H5 -->
-					<span class="copy copy-data" :data-clipboard-text="orderInfo.order_id">复制</span>
+					<span class="copy copy-data" :data-clipboard-text="orderInfo.order_id">{{$t(`复制`)}}</span>
 					<!-- #endif -->
-					<!-- #ifdef MP -->
-					<span class="copy copy-data" @click="copyNum(orderInfo.order_id)">复制</span>
+					<!-- #ifndef H5 -->
+					<span class="copy copy-data" @click="copyNum(orderInfo.order_id)">{{$t(`复制`)}}</span>
 					<!-- #endif -->
 				</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>下单时间：</view>
+				<view>{{$t(`下单时间`)}}：</view>
 				<view class="conter">{{ orderInfo._add_time }}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>支付状态：</view>
+				<view>{{$t(`支付状态`)}}：</view>
 				<view class="conter">
-					{{ orderInfo.paid == 1 ? "已支付" : "未支付" }}
+					{{ orderInfo.paid == 1 ? $t(`已支付`) : $t(`未支付`) }}
 				</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>支付方式：</view>
+				<view>{{$t(`支付方式`)}}：</view>
 				<view class="conter">{{ payType }}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>买家留言：</view>
+				<view>{{$t(`买家留言`)}}：</view>
 				<view class="conter">{{ orderInfo.mark }}</view>
+			</view>
+		</view>
+		<view class='wrapper' v-if="customForm && customForm.length">
+			<view class='item acea-row row-between' v-for="(item,index) in customForm" :key="index">
+				<view class='upload' v-if="item.label == 'img'">
+					<view>{{item.title}}：</view>
+					<view class='pictrue' v-for="(img,index) in item.value" :key="index">
+						<image :src='img'></image>
+					</view>
+				</view>
+				<view v-if="item.label !== 'img'">{{item.title}}：</view>
+				<view v-if="item.label !== 'img'" class='conter'>{{item.value}}</view>
 			</view>
 		</view>
 		<view class="wrapper">
 			<view class="item acea-row row-between">
-				<view>支付金额：</view>
-				<view class="conter">￥{{ orderInfo.total_price }}</view>
+				<view>{{$t(`支付金额`)}}：</view>
+				<view class="conter">{{$t(`￥`)}}{{ orderInfo.total_price || 0 }}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>优惠券抵扣：</view>
-				<view class="conter">-￥{{ orderInfo.coupon_price }}</view>
+				<view>{{$t(`优惠券抵扣`)}}：</view>
+				<view class="conter">-{{$t(`￥`)}}{{ orderInfo.coupon_price || 0 }}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view>运费：</view>
-				<view class="conter">￥{{ orderInfo.pay_postage }}</view>
+				<view>{{$t(`运费`)}}：</view>
+				<view class="conter">{{$t(`￥`)}}{{ orderInfo.pay_postage || 0 }}</view>
 			</view>
 			<view class="actualPay acea-row row-right">
-				实付款：<span class="money">￥{{ orderInfo.pay_price }}</span>
+				{{$t(`实付款`)}}：<span class="money">{{$t(`￥`)}}{{ orderInfo.pay_price || 0 }}</span>
 			</view>
 		</view>
+
 		<view class="wrapper" v-if="
         orderInfo.delivery_type != 'fictitious' && orderInfo._status._type === 2
       ">
 			<view class="item acea-row row-between">
-				<view>配送方式：</view>
+				<view>{{$t(`配送方式`)}}：</view>
 				<view class="conter" v-if="orderInfo.delivery_type === 'express'">
-					快递
+					{{$t(`快递`)}}
 				</view>
-				<view class="conter" v-if="orderInfo.delivery_type === 'send'">送货</view>
+				<view class="conter" v-if="orderInfo.delivery_type === 'send'">{{$t(`送货`)}}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view v-if="orderInfo.delivery_type === 'express'">快递公司：</view>
-				<view v-if="orderInfo.delivery_type === 'send'">送货人：</view>
+				<view v-if="orderInfo.delivery_type === 'express'">{{$t(`快递公司`)}}：</view>
+				<view v-if="orderInfo.delivery_type === 'send'">{{$t(`送货人`)}}：</view>
 				<view class="conter">{{ orderInfo.delivery_name }}</view>
 			</view>
 			<view class="item acea-row row-between">
-				<view v-if="orderInfo.delivery_type === 'express'">快递单号：</view>
-				<view v-if="orderInfo.delivery_type === 'send'">送货人电话：</view>
+				<view v-if="orderInfo.delivery_type === 'express'">{{$t(`快递单号`)}}：</view>
+				<view v-if="orderInfo.delivery_type === 'send'">{{$t(`送货人电话`)}}：</view>
 				<view class="conter">
 					{{ orderInfo.delivery_id}}
 					<!-- #ifdef H5 -->
-					<span class="copy copy-data" :data-clipboard-text="orderInfo.delivery_id">复制</span>
+					<span class="copy copy-data" :data-clipboard-text="orderInfo.delivery_id">{{$t(`复制`)}}</span>
 					<!-- #endif -->
-					<!-- #ifdef MP -->
-					<span class="copy copy-data" @click="copyNum(orderInfo.delivery_id)">复制</span>
+					<!-- #ifndef H5 -->
+					<span class="copy copy-data" @click="copyNum(orderInfo.delivery_id)">{{$t(`复制`)}}</span>
 					<!-- #endif -->
 				</view>
 			</view>
@@ -147,26 +160,31 @@
 		<view class="footer acea-row row-right row-middle" v-if="goname != 'looks'">
 			<view class="more"></view>
 			<view class="bnt cancel" @click="modify('0')" v-if="types == 0">
-				一键改价
+				{{$t(`一键改价`)}}
 			</view>
-			<view class="bnt cancel" @click="modify('0')" v-if="types == -1">
-				立即退款
+			<view class="bnt cancel" @click="modify('2')" v-if="types == -1 && orderInfo.refund_type == 1">
+				{{$t(`立即退款`)}}
 			</view>
-			<view class="bnt cancel" @click="modify('1')">订单备注</view>
+			<view class="bnt cancel" @click="agreeExpress(orderInfo.id)"
+				v-if="types == -1 && orderInfo.refund_type == 2">
+				{{$t(`同意退货`)}}
+			</view>
+			<view class="wait" v-if="types == -1 && orderInfo.refund_type == 4">{{$t(`待用户发货`)}}</view>
+			<view class="bnt cancel" @click="modify('1')">{{$t(`订单备注`)}}</view>
 			<view class="bnt cancel" v-if="orderInfo.pay_type === 'offline' && orderInfo.paid === 0"
 				@click="offlinePay">
-				确认付款
+				{{$t(`确认付款`)}}
 			</view>
 			<navigator class="bnt delivery"
 				v-if="types == 1 && orderInfo.shipping_type === 1 && (orderInfo.pinkStatus === null || orderInfo.pinkStatus === 2)"
-				:url="'/pages/admin/delivery/index?id='+orderInfo.order_id">去发货</navigator>
+				:url="'/pages/admin/delivery/index?id='+orderInfo.order_id">{{$t(`去发货`)}}</navigator>
 		</view>
 		<PriceChange :change="change" :orderInfo="orderInfo" v-on:closechange="changeclose($event)"
 			v-on:savePrice="savePrice" :status="status"></PriceChange>
 	</view>
 </template>
 <script>
-	import PriceChange from "@/components/PriceChange";
+	import PriceChange from "../components/PriceChange/index.vue";
 	// #ifdef H5
 	import ClipboardJS from "@/plugin/clipboard/clipboard.js";
 	// #endif
@@ -178,6 +196,7 @@
 		setAdminRefundRemark,
 		setOfflinePay,
 		setOrderRefund,
+		agreeExpress
 	} from "@/api/admin";
 	// import { required, num } from "@utils/validate";
 	// import { validatorDefaultCatch } from "@utils/dialog";
@@ -205,7 +224,8 @@
 				types: "",
 				order_type: "",
 				clickNum: 1,
-				goname: ''
+				goname: '',
+				customForm: []
 			};
 		},
 		watch: {
@@ -218,7 +238,6 @@
 			}
 		},
 		onShow() {
-			console.log('111')
 			this.getIndex();
 		},
 		onLoad(option) {
@@ -233,12 +252,12 @@
 				// var clipboard = new Clipboard(copybtn);
 				clipboard.on('success', function(e) {
 					self.$util.Tips({
-						title: '复制成功'
+						title: self.$t(`复制成功`)
 					})
 				});
 				clipboard.on('error', function(e) {
 					self.$util.Tips({
-						title: '复制失败'
+						title: self.$t(`复制失败`)
 					})
 				});
 			});
@@ -262,9 +281,20 @@
 				fn(that.order_id).then(
 					res => {
 						that.orderInfo = res.data;
+						//处理自定义留言非必填项的数据展示
+
 						that.types = res.data._status._type;
 						that.title = res.data._status._title;
 						that.payType = res.data._status._payType;
+						if (that.orderInfo.custom_form && that.orderInfo.custom_form.length) {
+							let arr = []
+							that.orderInfo.custom_form.map(i => {
+								if (i.value != '') {
+									arr.push(i)
+								}
+							})
+							that.$set(that, 'customForm', arr);
+						}
 					},
 					err => {
 						// that.$util.Tips({
@@ -276,6 +306,21 @@
 					}
 				);
 			},
+			agreeExpress(id) {
+				let that = this;
+				agreeExpress({
+					id
+				}).then(res => {
+					that.$util.Tips({
+						title: res.msg
+					});
+					that.init();
+				}).catch(err => {
+					that.$util.Tips({
+						title: err
+					});
+				})
+			},
 			async savePrice(opt) {
 				let that = this,
 					data = {},
@@ -284,34 +329,33 @@
 					refund_status = that.orderInfo.refund_status,
 					remark = opt.remark;
 				data.order_id = that.orderInfo.order_id;
-				if (that.status == 0 && refund_status === 0) {
+				if (that.status == 0) {
 					if (!isMoney(price)) {
 						return that.$util.Tips({
-							title: '请输入正确的金额'
+							title: that.$t(`请输入正确的金额`)
 						});
 					}
 					data.price = price;
 					setAdminOrderPrice(data).then(
-						function() {
+						res => {
 							that.change = false;
 							that.$util.Tips({
-								title: '改价成功',
+								title: that.$t(`改价成功`),
 								icon: 'success'
-							})
-							that.getIndex();
+							}, '/pages/admin/orderDetail/index?id=' + res.data.order_id + '&types=0')
 						},
-						function() {
+						err => {
 							that.change = false;
 							that.$util.Tips({
-								title: '改价失败',
+								title: that.$t(`改价失败`),
 								icon: 'none'
 							})
 						}
 					);
-				} else if (that.status == 0 && refund_status === 1) {
+				} else if (that.status == 2) {
 					if (!isMoney(refund_price)) {
 						return that.$util.Tips({
-							title: '请输入正确的金额'
+							title: that.$t(`请输入正确的金额`)
 						});
 					}
 					data.price = refund_price;
@@ -333,8 +377,8 @@
 					);
 				} else {
 					if (!remark) {
-						return this.$util.Tips({
-							title: '请输入备注'
+						return that.$util.Tips({
+							title: that.$t(`请输入备注`)
 						})
 					}
 					data.remark = remark;
@@ -347,7 +391,7 @@
 					obj.then(
 						res => {
 							that.change = false;
-							this.$util.Tips({
+							that.$util.Tips({
 								title: res.msg,
 								icon: 'success'
 							})
@@ -380,7 +424,7 @@
 					}
 				);
 			},
-			// #ifdef MP
+			// #ifndef H5
 			copyNum(id) {
 
 				uni.setClipboardData({
@@ -622,6 +666,8 @@
 	}
 
 	.order-details .address .name {
+		display: flex;
+		align-items: center;
 		font-size: 30upx;
 		color: #282828;
 		margin-bottom: 0.1rem;
@@ -668,9 +714,8 @@
 		color: #333;
 		border-radius: 3rpx;
 		border: 1px solid #666;
-		padding: 0rpx 15rpx;
+		padding: 2rpx 15rpx;
 		margin-left: 24rpx;
-		height: 40rpx;
 	}
 
 	.order-details .wrapper .actualPay {
@@ -716,6 +761,11 @@
 	.order-details .footer .bnt.default {
 		color: #444;
 		border: 1px solid #444;
+	}
+
+	.wait {
+		margin-right: 30rpx;
+		color: orangered;
 	}
 
 	.order-details .footer .bnt~.bnt {
@@ -815,6 +865,18 @@
 		border: 1px solid #666;
 		padding: 0px 7px;
 		margin-left: 12px;
-		height: 20px;
+	}
+
+	.upload .pictrue {
+		display: inline-block;
+		margin: 22rpx 17rpx 20rpx 0;
+		width: 156rpx;
+		height: 156rpx;
+		color: #bbb;
+	}
+
+	.upload .pictrue image {
+		width: 100%;
+		height: 100%;
 	}
 </style>
